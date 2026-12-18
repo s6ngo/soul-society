@@ -1,0 +1,13 @@
+# Réglages lus par Render (New > Blueprint)
+services:
+  - type: web
+    name: soul-society
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /sante
+    envVars:
+      - key: DATABASE_URL
+        sync: false # l'adresse de la base Neon, demandée au premier déploiement

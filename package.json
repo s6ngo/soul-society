@@ -1,0 +1,19 @@
+{
+  "name": "soul-society",
+  "version": "0.1.0",
+  "description": "Mini-jeux entre amis, dans le navigateur",
+  "private": true,
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "chess.js": "^1.4.0",
+    "pg": "^8.23.1",
+    "ws": "^8.18.0"
+  }
+}
