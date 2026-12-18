@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Soul Society, mini-jeux entre amis</title>
+<meta name="description" content="Ouvre une salle, envoie le lien à tes amis et jouez ensemble dans le navigateur.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="/icone.svg" type="image/svg+xml">
+<script>try { document.documentElement.dataset.theme = localStorage.getItem("theme") === "clair" ? "clair" : "sombre"; } catch { document.documentElement.dataset.theme = "sombre"; }</script>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div id="app"></div>
+<div id="defis"></div>
+<div id="fete" role="status" aria-live="polite"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<noscript>Soul Society a besoin de JavaScript pour fonctionner.</noscript>
+<script src="/sons.js"></script>
+<script src="/duels/chess-lib.js"></script>
+<script src="/duels/regles.js"></script>
+<script src="/duels/echecs.js"></script>
+<script src="/duels/partie.js"></script>
+<script src="/duels/pieces.js"></script>
+<script src="/duels/moteur.js"></script>
+<script src="/app.js"></script>
+<script src="/duels/duel.js"></script>
+<script src="/pages.js"></script>
+<script src="/demarrer.js"></script>
+</body>
+</html>
