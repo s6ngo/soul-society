@@ -37,6 +37,7 @@ function settings(s) {
     impostors: oneOf(s.impostors, [1, 2], 1),
     turns: oneOf(s.turns, [1, 2, 3], 2),
     timer: oneOf(s.timer, [0, 30, 60], 0),
+    ...(dessin ? {} : { manches: oneOf(s.manches, [5, 10, 15], 5) }), // une partie = plusieurs manches, puis un classement
     theme: s.theme !== false,
     packs,
   };
@@ -60,18 +61,30 @@ function pick(room) {
   return { word: w[0], near: w[1] ?? null, theme: e.theme };
 }
 
+// Une partie de L'Imposteur dure 5, 10 ou 15 manches. Pendant une soirée, c'est la soirée qui compte.
+const enPartie = (room) => !dessin && !room.soiree;
 function start(room) {
+  const avant = room.round?.partie;
+  if (avant && avant.n >= avant.total && room.round.phase === 'result') { // dernière manche jouée : place au classement final
+    const pts = (id) => avant.points[id] || 0, ids = Object.keys(avant.points).filter((id) => !(find(room, id)?.gone ?? true));
+    const top = Math.max(0, ...ids.map(pts));
+    avant.gagnants = top ? ids.filter((id) => pts(id) === top) : [];
+    room.round.phase = 'fin';
+    return null;
+  }
   const who = present(room);
   if (who.length < 3) return 'Il faut être au moins 3 pour lancer la partie.';
   const n = room.settings.impostors;
   if (n === 2 && who.length < 5) return 'Il faut être au moins 5 pour jouer avec 2 imposteurs.';
   const w = pick(room);
-  if (!w) return room.settings.packs.length ? "Aucun mot ne convient : en mode « mot proche », écris tes mots par paires (bouteille / canette)." : 'Coche au moins une liste de mots.';
+  if (!w) return 'Coche au moins une liste de mots.';
   const order = shuffle(who).map((p) => p.id);
+  const partie = !enPartie(room) ? null : avant && room.round.phase !== 'fin' ? avant : { n: 0, total: room.settings.manches, points: {}, noms: {}, gagnants: [] };
+  if (partie) for (const p of who) { partie.points[p.id] ||= 0; partie.noms[p.id] = p.name; }
   room.round = {
     id: newId(),
     phase: 'clues', over: false, ...w, mode: room.settings.mode, hint: room.settings.theme, order,
-    impostors: shuffle(order).slice(0, n), turn: 0, total: order.length * room.settings.turns, clues: [], votes: {}, deadline: 0,
+    impostors: shuffle(order).slice(0, n), turn: 0, total: order.length * room.settings.turns, clues: [], votes: {}, deadline: 0, partie,
   };
   arm(room);
   return null;
@@ -130,6 +143,10 @@ function finish(room, winner) {
     }
   }
   for (const [id, n] of Object.entries(gain)) { const p = find(room, id); if (p) p.score += n; }
+  if (r.partie && winner !== 'annulee') { // une manche annulée est rejouée
+    r.partie.n++;
+    for (const [id, n] of Object.entries(gain)) r.partie.points[id] = (r.partie.points[id] || 0) + n;
+  }
   Object.assign(r, { phase: 'result', over: true, winner, gain, deadline: 0 });
 }
 
@@ -201,7 +218,7 @@ function view(room, p) {
   const v = {
     id: r.id, phase: r.phase, over: r.over, mode: r.mode, inRound, order: r.order, turn: r.turn, total: r.total,
     speaker: r.phase === 'clues' ? speaker(r) : null, clues: r.clues, deadline: r.deadline, voted: Object.keys(r.votes), myVote: r.votes[p.id] ?? null,
-    count: r.impostors.length,
+    count: r.impostors.length, partie: r.partie || null,
   };
   if (inRound) {
     if (!imp) v.card = { word: r.word };

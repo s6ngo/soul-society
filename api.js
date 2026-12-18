@@ -1,6 +1,7 @@
 // Les adresses /api/… : inscription, connexion, profil. Le jeu lui-même passe par /ws.
 const { catalogue } = require('./badges');
 const { Refus, DUREE, sha } = require('./comptes');
+const { MotDuJour } = require('./mot');
 
 const lireJeton = (req) => /(?:^|;\s*)session=([\w-]{20,100})/.exec(req.headers.cookie || '')?.[1];
 const securise = (req) => (req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https';
@@ -17,7 +18,8 @@ function corps(req) {
   });
 }
 
-function creerApi(comptes, salons, GAMES) {
+function creerApi(comptes, salons, GAMES, maintenant) {
+  const motDuJour = new MotDuJour(comptes, maintenant);
   let creations = []; // au plus 40 inscriptions par heure, tous joueurs confondus
   const actions = {
     async inscription(m, req, res) {
@@ -45,6 +47,7 @@ function creerApi(comptes, salons, GAMES) {
       const c = await comptes.modifier(moi(req), { pseudo: m.pseudo, bio: m.bio, photo: m.photo, banniere: m.banniere, teinte: m.teinte });
       return { compte: comptes.public(c), note: salons.actualiser(c) };
     },
+    mot: (m, req) => motDuJour.jouer(comptes.deJeton(lireJeton(req)), m), // un essai au mot du jour
     async suppression(m, req, res) {
       const c = moi(req); await comptes.supprimer(c, m.mdp); salons.detacher(c); for (const w of salons.clients?.() || []) if (w.compte === c) w.close();
       res.setHeader('Set-Cookie', biscuit(req, '', 0)); return {};
@@ -56,8 +59,9 @@ function creerApi(comptes, salons, GAMES) {
     const repondre = (code, o) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); res.end(JSON.stringify(o)); };
     try {
       if (nom === 'moi' && req.method === 'GET') { const c = comptes.deJeton(lireJeton(req)); return repondre(200, { compte: c ? comptes.public(c) : null, ...catalogue }); }
+      if (nom === 'mot' && req.method === 'GET') return repondre(200, motDuJour.voir(comptes.deJeton(lireJeton(req))));
       if (nom === 'classement' && req.method === 'GET') { const q = new URL(req.url, 'http://x').searchParams, d = q.get('duel'); if (d) return repondre(200, { liste: comptes.classementDuel(d) }); const j = q.get('jeu'); return repondre(200, { liste: comptes.classement(Object.hasOwn(GAMES, j ?? '') ? j : null) }); }
-      if (nom === 'joueur' && req.method === 'GET') { const c = comptes.parPseudo(new URL(req.url, 'http://x').searchParams.get('pseudo')); if (!c) throw new Refus('Ce joueur n\'existe plus.'); return repondre(200, { joueur: { ...comptes.public(c), histo: c.histo } }); }
+      if (nom === 'joueur' && req.method === 'GET') { const c = comptes.parPseudo(new URL(req.url, 'http://x').searchParams.get('pseudo')); if (!c) throw new Refus('Ce joueur n\'existe plus.'); return repondre(200, { joueur: { ...comptes.public(c), histo: c.histo, mot: motDuJour.statsDe(c) } }); }
       if (!Object.hasOwn(actions, nom) || req.method !== 'POST') return repondre(404, { erreur: 'Adresse inconnue.' });
       if (!memeSite(req) || !/^application\/json/.test(req.headers['content-type'] || '')) return repondre(403, { erreur: 'Demande refusée.' });
       repondre(200, await actions[nom](await corps(req), req, res));

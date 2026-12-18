@@ -41,7 +41,7 @@ const CAMPS = ['Shinigami', 'Quincy'], MARQUES = ['●', '◆', '', '✕'];
 
 let ws, S = null, skew = 0, offline = false, retry = 0, leaving = false, toastTimer;
 let code = (location.pathname.match(/^\/s\/([A-Za-z]{4})$/)?.[1] || '').toUpperCase();
-let needName = false, opened = false, justOpened = false, phaseKey = '', wordsSent = false, editWords = false, rulesOpen = false, justRevealed = false, sentLate = '', pageNeuve = false, muet = false, dernierTic = '', chats = [], editQuestions = false;
+let needName = false, opened = false, justOpened = false, phaseKey = '', wordsSent = false, rulesOpen = false, justRevealed = false, sentLate = '', pageNeuve = false, muet = false, dernierTic = '', chats = [], editQuestions = false;
 const draft = {}; // texte en cours de saisie, conservé entre deux rafraîchissements
 
 /* ---------- Compte : gardé sur le serveur. Sans compte, le profil reste dans ce navigateur. ---------- */
@@ -116,11 +116,9 @@ function receive(m) {
     Sons.suivre(muet ? null : S, m); muet = false;
     S = m; skew = m.now - Date.now();
     countRound(m.round);
-    if (!wordsSent && !m.round) { // renvoie ta liste perso enregistrée sur ce PC
+    if (!wordsSent && !m.round) { // renvoie tes questions enregistrées sur ce PC
       wordsSent = true;
-      const w = local.get('mots'), me = m.players.find((p) => p.id === m.me);
-      if (w && me && !me.words) send({ t: 'words', text: w });
-      const q = local.get('questions'); if (q && me && !me.questions) send({ t: 'questions', text: q });
+      const me = m.players.find((p) => p.id === m.me), q = local.get('questions'); if (q && me && !me.questions) send({ t: 'questions', text: q });
     }
     render();
     if (pageNeuve) { // tout le monde suit la page qui vient d'apparaître
@@ -131,9 +129,9 @@ function receive(m) {
   } else if (m.t === 'live') {
     if (S?.round && m.turn === S.round.turn) { vif = m.pts; peindre(); }
   } else if (m.t === 'chats') {
-    chats = m.liste;
+    chats = m.liste; nonLus = 0;
   } else if (m.t === 'chat') {
-    chats.push(m.msg); if (chats.length > 60) chats.shift();
+    chats.push(m.msg); if (chats.length > 60) chats.shift(); if (!chatOuvert && m.msg.id !== S?.me) nonLus++;
     if (S) { render(); }
   } else if (m.t === 'gain') {
     feter(m);
@@ -186,7 +184,7 @@ function salon() {
   return [h('header', { class: 'nav' }, h('span', { class: 'nom' }, 'Soul Society'),
     h('button', { class: 'lien', onclick: () => { if (!S.round || S.round.over || confirm('Quitter la salle en pleine manche ?')) send({ t: 'leave' }); } }, 'Quitter la salle'),
     h('div', { class: 'invite' }, h('span', { class: 'code' }, S.code), btn("Copier le lien d'invitation", copy, 'calme petit'), compte && btn('Inviter un ami', inviterAmis, 'calme petit'), boutonParam())),
-  h('main', { class: 'salon' }, h('div', { class: 'colonnes' }, table(), panneau()))];
+  h('main', { class: 'salon' }, h('div', { class: 'colonnes' }, table(), panneau())), chat()];
 }
 const copy = () => copierLien(location.origin + '/s/' + S.code);
 function inviterAmis() {
@@ -229,16 +227,16 @@ function placeSimple(p, i) {
 function place(p, i) {
   if (S.round && NOUVEAUX[S.game]) return placeSimple(p, i);
   const r = S.round, inR = r?.order.includes(p.id), canVote = r?.phase === 'vote' && r.inRound && inR && p.id !== S.me && !p.gone;
-  const speaks = r?.phase === 'clues' && r.speaker === p.id, shadow = !!r?.over && r.impostors.includes(p.id);
+  const speaks = r?.phase === 'clues' && r.speaker === p.id, shadow = !!r?.over && r.phase !== 'fin' && r.impostors.includes(p.id);
   let etat = p.gone ? 'Parti' : !p.on ? 'Déconnecté' : '';
   if (!etat && r && !inR) etat = 'Prochaine manche';
   if (!etat && !r) etat = [p.id === S.hostId && 'Hôte', p.rang?.nom].filter(Boolean).join(', ');
   if (!etat && speaks) etat = p.id === S.me ? 'À toi' : S.game === 'dessin' ? 'Dessine…' : 'Écrit…';
   if (!etat && r?.phase === 'vote' && inR) etat = r.voted.includes(p.id) ? 'A voté' : 'Réfléchit';
   if (shadow) etat = 'Imposteur';
-  const n = r && (r.phase === 'guess' || r.over) ? Object.values(r.votes).filter((v) => v === p.id).length : 0;
-  const clues = r && S.game === 'imposteur' ? r.clues.filter((c) => c.id === p.id) : [];
-  const cls = 'plaque' + (speaks ? ' parle' : '') + (shadow ? ' ombre' + (justRevealed ? ' retourne' : '') : '') + (r?.myVote === p.id && r.phase === 'vote' ? ' choisie' : '');
+  const n = r && r.phase !== 'fin' && (r.phase === 'guess' || r.over) ? Object.values(r.votes).filter((v) => v === p.id).length : 0;
+  const clues = r && r.phase !== 'fin' && S.game === 'imposteur' ? r.clues.filter((c) => c.id === p.id) : [];
+  const cls = 'plaque' + (speaks || (r?.phase === 'fin' && r.partie.gagnants.includes(p.id)) ? ' parle' : '') + (shadow ? ' ombre' + (justRevealed ? ' retourne' : '') : '') + (r?.myVote === p.id && r.phase === 'vote' ? ' choisie' : '');
   const trait = r && S.game === 'dessin' && inR && h('span', { class: 'trait', style: `background:${TRAITS[r.order.indexOf(p.id) % 10]}`, title: 'Sa couleur' });
   const inner = [!shadow && p.avatar ? h('span', { class: 'photo' }, h('img', { src: '/photo/' + p.avatar, alt: '' }), r && h('span', { class: 'rangj', 'aria-hidden': 'true' }, KANJI[i % 10]))
     : h('span', { class: 'kanji', 'aria-hidden': 'true' }, shadow ? '影' : KANJI[i % 10]), h('span', { class: 'nomj', title: p.name }, p.name), h('span', { class: 'etat' }, etat || (p.id === S.me ? 'Toi' : '\u00a0')), trait];
@@ -271,6 +269,7 @@ function centre() {
       host ? btn(S.game === 'imposteur' || S.game === 'dessin' ? 'Distribuer les mots' : S.game === 'soiree' ? 'Lancer la soirée' : 'Lancer la partie', () => send({ t: 'start' }), '', { disabled: missing > 0 }) : h('p', null, `${who(S.hostId)?.name} lance la partie.`)];
   }
   if (NOUVEAUX[S.game]) return NOUVEAUX[S.game]();
+  if (r.phase === 'fin') return finPartie();
   if (r.phase === 'clues') {
     if (S.game === 'dessin') return centreDessin();
     const me = r.speaker === S.me, sp = who(r.speaker), lap = Math.floor(r.turn / r.order.length) + 1, laps = r.total / r.order.length;
@@ -302,7 +301,7 @@ function centre() {
   }[r.winner];
   const bilan = [h('h2', null, title), h('p', null, txt),
     h('div', { class: 'papier ouvert' }, h('span', { class: 'note' }, 'Le mot était'), h('strong', null, r.word), r.near && h('span', { class: 'note' }, `L'imposteur avait « ${r.near} »`)),
-    boutonsFin('Nouvelle manche', 'Changer les réglages')];
+    r.partie ? boutonsFin(r.partie.n >= r.partie.total ? 'Voir le vainqueur' : 'Manche suivante', r.partie.n >= r.partie.total ? 'Retour au salon' : 'Arrêter la partie') : boutonsFin('Nouvelle manche', 'Changer les réglages')];
   return S.game === 'dessin' ? h('div', { class: 'bilan' }, feuille(), h('div', null, bilan)) : bilan;
 }
 
@@ -359,12 +358,22 @@ function centreDessin() {
       h('div', { class: 'rang' }, !me && (isHost() || !sp?.on) && btn('Passer son tour', () => send({ t: 'game', a: 'skip', turn: r.turn }), 'calme petit'), boutonVote()))];
 }
 
+/* ---------- Fin d'une partie de L'Imposteur (5, 10 ou 15 manches) ---------- */
+const nomPartie = (id) => who(id)?.name ?? S.round.partie.noms[id] ?? 'Parti';
+function finPartie() {
+  const q = S.round.partie, g = q.gagnants, L = Object.keys(q.points).sort((a, b) => q.points[b] - q.points[a]);
+  return [h('p', { class: 'note' }, `Partie terminée, ${q.total} manches`),
+    h('h2', { class: 'geant' }, !g.length ? 'Personne ne gagne' : g.length > 1 ? `Égalité : ${g.map(nomPartie).join(' et ')}` : g[0] === S.me ? 'Tu remportes la partie' : `${nomPartie(g[0])} remporte la partie`),
+    h('ol', { class: 'podium' }, L.map((id) => h('li', { class: g.includes(id) ? 'or' : null }, h('span', { class: 'qui' }, nomPartie(id), id === S.me && ' (toi)'), h('b', { class: 'pts' }, q.points[id])))),
+    isHost() ? h('div', { class: 'rang', style: 'justify-content:center' }, btn('Refaire une partie', () => send({ t: 'start' })), btn('Changer les réglages', () => send({ t: 'lobby' }), 'calme petit')) : h('p', { class: 'note' }, `${who(S.hostId)?.name} choisit la suite.`)];
+}
+
 /* ---------- Soirée endiablée ---------- */
 // Les boutons de fin de manche : dans une soirée, on enchaîne au lieu de rejouer.
 function boutonsFin(encore, changer) {
   if (!isHost()) return h('p', { class: 'note' }, `${who(S.hostId)?.name} lance la suite.`);
   const s = S.soiree;
-  return h('div', { class: 'rang', style: 'justify-content:center' }, btn(s ? (s.n >= s.total ? 'Voir le vainqueur' : 'Manche suivante') : encore, () => send({ t: 'start' })), !s && btn(changer, () => send({ t: 'lobby' }), 'calme petit'));
+  return h('div', { class: 'rang', style: 'justify-content:center' }, btn(s ? (s.n >= s.total ? 'Voir le vainqueur' : 'Manche suivante') : encore, () => send({ t: 'start' })), !s && btn(changer, () => { const q = S.round?.partie; if (!q || q.n >= q.total || confirm('Arrêter la partie ici ? Les manches restantes ne seront pas jouées.')) send({ t: 'lobby' }); }, 'calme petit'));
 }
 const nomSoiree = (id) => who(id)?.name ?? S.soiree.noms[id] ?? 'Parti';
 function tableau(grand) {
@@ -384,11 +393,15 @@ function entracte() {
 }
 
 /* ---------- Chat ---------- */
+// En bas à droite de la page. Ouvert d'office sur grand écran, réduit sur téléphone.
+let chatOuvert = local.get('chat') ? local.get('chat') === '1' : innerWidth > 1080, nonLus = 0;
 function chat() {
   const envoyer = (e) => { e.preventDefault(); const text = (draft.chat || '').trim(); if (!text) return; send({ t: 'chat', text }); delete draft.chat; e.target.querySelector('input').value = ''; };
-  return h('section', { class: 'chat' }, h('h3', null, 'Chat'),
-    h('div', { class: 'fil', role: 'log', 'aria-label': 'Messages', tabindex: 0 }, chats.length ? chats.map((c) => h('p', { class: c.id === S.me ? 'moi' : null }, h('b', null, c.nom), ' ', c.text)) : h('p', { class: 'note' }, 'Pour ceux qui n\'ont pas de micro.')),
-    h('form', { onsubmit: envoyer }, field('chat', { maxlength: 240, placeholder: 'Ton message', 'aria-label': 'Ton message' }), h('button', { class: 'btn calme petit' }, 'Envoyer')));
+  const basculer = () => { chatOuvert = !chatOuvert; local.set('chat', chatOuvert ? '1' : '0'); nonLus = 0; render(); if (chatOuvert) document.getElementById('chat').focus(); };
+  return h('section', { class: 'chat' + (chatOuvert ? '' : ' ferme'), 'aria-label': 'Chat' },
+    h('button', { type: 'button', class: 'tete-chat', 'data-fk': 'tchat', 'aria-expanded': String(chatOuvert), onclick: basculer }, h('b', null, 'Chat'), nonLus > 0 && h('span', { class: 'pastille-n', 'aria-label': `${nonLus} messages non lus` }, nonLus), h('span', { class: 'note' }, chatOuvert ? 'Réduire' : 'Ouvrir')),
+    chatOuvert && [h('div', { class: 'fil', role: 'log', 'aria-label': 'Messages', tabindex: 0 }, chats.length ? chats.map((c) => h('p', { class: c.id === S.me ? 'moi' : null }, h('b', null, c.nom), ' ', c.text)) : h('p', { class: 'note' }, 'Pour ceux qui n\'ont pas de micro.')),
+      h('form', { onsubmit: envoyer }, field('chat', { maxlength: 240, placeholder: 'Ton message', 'aria-label': 'Ton message' }), h('button', { class: 'btn calme petit' }, 'Envoyer'))]);
 }
 
 /* ---------- Outils des jeux simultanés ---------- */
@@ -563,21 +576,22 @@ function journal() {
 
 /* ---------- Panneau de droite ---------- */
 function panneau() {
-  if (S.round || S.soiree) return h('aside', { class: 'panneau' }, S.round && S.game === 'mots' && journal(), S.soiree ? h('section', null, h('h3', null, 'Soirée endiablée'), h('p', { class: 'note', style: 'margin-bottom:6px' }, S.soiree.phase === 'fin' ? 'Terminée' : `Manche ${Math.min(S.soiree.n + (S.round?.over ? 0 : 1), S.soiree.total)} sur ${S.soiree.total}. Victoire : 3 points.`), tableau()) : scores(), chat(), S.round && regles(),
-    isHost() && (S.soiree ? S.soiree.phase !== 'fin' : !S.round.over) && h('button', { class: 'lien', style: 'justify-self:start', onclick: () => { if (confirm(S.soiree ? 'Arrêter la soirée et revenir au salon ?' : 'Arrêter la manche et revenir aux réglages ?')) send({ t: 'lobby' }); } }, S.soiree ? 'Arrêter la soirée' : 'Arrêter la manche'));
-  return h('aside', { class: 'panneau' }, reglages(), chat(), ['imposteur', 'dessin', 'mots', 'soiree'].includes(S.game) && mots(), ['auteur', 'soiree'].includes(S.game) && questions(), scores(), S.game !== 'soiree' && regles());
+  if (S.round || S.soiree) return h('aside', { class: 'panneau' }, S.round && S.game === 'mots' && journal(), S.soiree ? h('section', null, h('h3', null, 'Soirée endiablée'), h('p', { class: 'note', style: 'margin-bottom:6px' }, S.soiree.phase === 'fin' ? 'Terminée' : `Manche ${Math.min(S.soiree.n + (S.round?.over ? 0 : 1), S.soiree.total)} sur ${S.soiree.total}. Victoire : 3 points.`), tableau()) : scores(), S.round && regles(),
+    isHost() && (S.soiree ? S.soiree.phase !== 'fin' : !S.round.over) && h('button', { class: 'lien', style: 'justify-self:start', onclick: () => { if (confirm(S.soiree ? 'Arrêter la soirée et revenir au salon ?' : S.round.partie ? 'Arrêter la partie et revenir aux réglages ?' : 'Arrêter la manche et revenir aux réglages ?')) send({ t: 'lobby' }); } }, S.soiree ? 'Arrêter la soirée' : S.round.partie ? 'Arrêter la partie' : 'Arrêter la manche'));
+  return h('aside', { class: 'panneau' }, reglages(), ['auteur', 'soiree'].includes(S.game) && questions(), scores(), S.game !== 'soiree' && regles());
 }
 
 function scores() {
-  const list = [...S.players].sort((a, b) => b.score - a.score), g = S.round?.gain || {};
-  return h('section', null, h('h3', null, 'Scores de la salle'),
+  const q = S.round?.partie, pts = (p) => (q ? q.points[p.id] || 0 : p.score); // pendant une partie en plusieurs manches, on montre ses points à elle
+  const list = [...S.players].sort((a, b) => pts(b) - pts(a)), g = (S.round?.phase !== 'fin' && S.round?.gain) || {};
+  return h('section', null, h('h3', null, q ? (S.round.phase === 'fin' ? 'Partie terminée' : `Manche ${Math.min(q.n + (S.round.over && S.round.winner !== 'annulee' ? 0 : 1), q.total)} sur ${q.total}`) : 'Scores de la salle'),
     h('ul', { class: 'scores' }, list.map((p) => h('li', null, h('button', { class: 'qui', 'data-fk': 'q' + p.id, title: 'Voir le profil', onclick: () => fiche(p.id) }, p.name, p.id === S.me && ' (toi)'),
-      g[p.id] > 0 && h('span', { class: 'gain' }, `+${g[p.id]}`), h('span', { class: 'pts' }, p.score),
+      g[p.id] > 0 && h('span', { class: 'gain' }, `+${g[p.id]}`), h('span', { class: 'pts' }, pts(p)),
       isHost() && p.id !== S.me && !p.gone && h('button', { class: 'lien note', 'aria-label': `Retirer ${p.name} de la salle`, onclick: () => { if (confirm(`Retirer ${p.name} de la salle ?`)) send({ t: 'kick', id: p.id }); } }, 'Retirer')))),
     isHost() && !S.round && list.some((p) => p.score) && h('button', { class: 'lien note', onclick: () => { if (confirm('Remettre tous les scores à zéro ?')) send({ t: 'resetScores' }); } }, 'Remettre à zéro'));
 }
 const REGLES_GROUPE = {
-    imposteur: ["Tout le monde a le même mot, sauf l'imposteur, qui a un mot proche (ou aucun, selon les réglages).", "Chacun son tour, écris un indice en un mot : assez clair pour tes alliés, assez flou pour l'imposteur.", "Avec un mot proche, personne ne sait qui est l'imposteur, même pas lui. Si tes indices détonnent, c'est peut-être toi.", "Discutez en vocal, puis votez. En cas d'égalité, l'imposteur s'en sort.", "Démasqué : 2 points pour chacun des autres. Sinon : 3 points pour lui, 1 pour ceux qui avaient vu juste.", "S'il n'avait aucun mot, il a une dernière chance de deviner le vôtre : 2 points pour lui, 1 pour les autres."],
+    imposteur: ["Tout le monde a le même mot, sauf l'imposteur, qui a un mot proche (ou aucun, selon les réglages).", "Chacun son tour, écris un indice en un mot : assez clair pour tes alliés, assez flou pour l'imposteur.", "Avec un mot proche, personne ne sait qui est l'imposteur, même pas lui. Si tes indices détonnent, c'est peut-être toi.", "Discutez en vocal, puis votez. En cas d'égalité, l'imposteur s'en sort.", "Démasqué : 2 points pour chacun des autres. Sinon : 3 points pour lui, 1 pour ceux qui avaient vu juste.", "S'il n'avait aucun mot, il a une dernière chance de deviner le vôtre : 2 points pour lui, 1 pour les autres.", "La partie dure 5, 10 ou 15 manches, au choix de l'hôte. À la fin, le plus de points gagne."],
     dessin: ["Vous dessinez tous le même mot sur la même feuille, sauf l'imposteur.", "Chacun son tour, un seul trait, sans lever le stylo. L'encre est limitée.", "Avec un mot proche, l'imposteur dessine autre chose sans le savoir. Avec « aucun mot », il sait qu'il doit gâcher le dessin sans se faire repérer.", "Chaque joueur a sa couleur. Discutez en vocal, puis votez.", "Les points sont les mêmes que pour L'Imposteur."],
     mots: ['Deux équipes, les Shinigami et les Quincy, cherchent leurs mots sur la grille. Seuls les guides voient à qui appartient chaque mot.', "Le guide écrit un seul mot et un nombre : combien de mots de la grille vont avec.", "Ses coéquipiers pointent un mot, en parlent, puis le révèlent. Ils ont droit à un essai de plus que le nombre annoncé.", "Un mot neutre ou adverse termine le tour. Le mot noir fait perdre la partie tout de suite.", 'La première équipe qui trouve tous ses mots gagne 2 points par joueur.', 'En vocal, le guide ne dit rien : ni oui, ni non, ni soupir.'],
     auteur: ["Une question s'affiche. Tout le monde répond en secret, en même temps.", "Les réponses apparaissent mélangées, sans nom. Attribue chacune à un joueur.", '1 point pour chaque auteur retrouvé.', "2 points si personne n'a reconnu ta réponse. Écrire comme un autre, ça paie.", 'À la fin, le plus de points gagne.'],
@@ -602,15 +616,14 @@ function reglages() {
     h('p', { class: 'note' }, 'Chaque jeu garde ses réglages, sauf « Qui a écrit ça ? », limité à 3 questions. Une victoire vaut 3 points, marquer sans gagner en vaut 1.'));
   if (S.game === 'telephone') return bloc(seg('Temps par page', 'timer', [[0, 'Libre'], [60, '1 min'], [90, '1 min 30'], [120, '2 min']]));
   if (S.game === 'traitre') return bloc(h('div', null, seg('Votes', 'votes', [['publics', 'Publics'], ['secrets', 'Secrets']]), h('p', { class: 'note', style: 'margin-top:5px' }, s.votes === 'publics' ? 'Après chaque vote, on voit qui était pour ou contre.' : 'On ne voit que le résultat. Plus dur pour les Shinigami.')));
-  if (S.game === 'mots') return h('section', { style: 'display:grid;gap:14px' }, tete, seg('Temps par tour', 'timer', [[0, 'Libre'], [60, '1 min'], [120, '2 min']]),
-    h('div', { class: 'cases' }, h('label', null, h('input', { type: 'checkbox', 'data-fk': 'perso', disabled: off, checked: s.perso, onchange: (e) => set({ perso: e.target.checked }) }), 'Glisser vos mots dans la grille')));
-  const total = S.players.reduce((n, p) => n + p.words, 0);
+  if (S.game === 'mots') return h('section', { style: 'display:grid;gap:14px' }, tete, seg('Temps par tour', 'timer', [[0, 'Libre'], [60, '1 min'], [120, '2 min']]));
   return h('section', { style: 'display:grid;gap:14px' }, tete,
     h('div', null, seg("Ce que reçoit l'imposteur", 'mode', [['proche', 'Un mot proche'], ['vide', 'Aucun mot']]),
       h('p', { class: 'note', style: 'margin-top:5px' }, s.mode === 'vide' ? S.game === 'dessin' ? "Il sait qu'il est l'imposteur et doit gâcher le dessin sans se trahir." : "Il sait qu'il est l'imposteur et doit bluffer." : "Il ne sait pas qu'il est l'imposteur. Personne ne sait, en fait.")),
+    S.game === 'imposteur' && seg('Nombre de manches', 'manches', [[5, '5'], [10, '10'], [15, '15']]),
     seg('Imposteurs', 'impostors', [[1, '1'], [2, '2 (dès 5 joueurs)']]), seg(S.game === 'dessin' ? 'Traits par joueur' : "Tours d'indices", 'turns', [[1, '1'], [2, '2'], [3, '3']]), seg(S.game === 'dessin' ? 'Temps par trait' : 'Temps par indice', 'timer', [[0, 'Libre'], [30, '30 s'], [60, '1 min']]),
     h('fieldset', { class: 'choix' }, h('legend', null, 'Listes de mots'), h('div', { class: 'cases' },
-      S.options.packs.map((k) => h('label', null, h('input', { type: 'checkbox', 'data-fk': 'p' + k.id, disabled: off, checked: s.packs.includes(k.id), onchange: (e) => set({ packs: e.target.checked ? [...s.packs, k.id] : s.packs.filter((x) => x !== k.id) }) }), k.id === 'perso' ? `Vos mots (${total})` : k.name)),
+      S.options.packs.filter((k) => k.id !== 'perso').map((k) => h('label', null, h('input', { type: 'checkbox', 'data-fk': 'p' + k.id, disabled: off, checked: s.packs.includes(k.id), onchange: (e) => set({ packs: e.target.checked ? [...s.packs, k.id] : s.packs.filter((x) => x !== k.id) }) }), k.name)),
       s.mode === 'vide' && h('label', { style: 'margin-top:7px' }, h('input', { type: 'checkbox', 'data-fk': 'theme', disabled: off, checked: s.theme, onchange: (e) => set({ theme: e.target.checked }) }), "Donner le thème à l'imposteur"))));
 }
 function questions() {
@@ -619,13 +632,6 @@ function questions() {
   return h('section', null, h('label', { class: 'champ' }, 'Vos questions à vous', h('textarea', { id: 'questions', value: draft.questions || '', placeholder: 'Que ferait {J} avec une machine à remonter le temps ?', oninput: (e) => { draft.questions = e.target.value; } })),
     h('p', { class: 'note', style: 'margin:6px 0 9px' }, 'Une par ligne. Écris {J} pour mettre le pseudo d\'un joueur au hasard.'),
     btn('Enregistrer mes questions', () => { local.set('questions', draft.questions || ''); send({ t: 'questions', text: draft.questions || '' }); editQuestions = false; render(); }, 'petit'));
-}
-function mots() {
-  const me = who(S.me);
-  if (!editWords) return h('section', null, h('h3', null, 'Vos mots à vous'), h('p', { class: 'note', style: 'margin-bottom:9px' }, me.words ? `Tu en as ajouté ${me.words}. Les autres ne les voient pas.` : 'Private jokes, potes, profs, souvenirs… Les autres ne les voient pas avant de jouer.'), btn(me.words ? 'Modifier mes mots' : 'Ajouter mes mots', () => { draft.mots = local.get('mots') || ''; editWords = true; render(); document.getElementById('mots').focus(); }, 'calme petit'));
-  return h('section', null, h('label', { class: 'champ' }, 'Vos mots à vous', h('textarea', { id: 'mots', value: draft.mots || '', placeholder: 'Léo / Son frère\nLe camping / La coloc', oninput: (e) => { draft.mots = e.target.value; } })),
-    h('p', { class: 'note', style: 'margin:6px 0 9px' }, "Par paires, une par ligne : le mot, une barre oblique, puis celui de l'imposteur. Un mot seul ne sert qu'à « Aucun mot » et à Mots secrets."),
-    btn('Enregistrer mes mots', () => { local.set('mots', draft.mots || ''); send({ t: 'words', text: draft.mots || '' }); editWords = false; render(); }, 'petit'));
 }
 
 function tick() {

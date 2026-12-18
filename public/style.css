@@ -90,7 +90,7 @@ label.champ textarea { margin-top: 8px; font-weight: 400; }
 .carte-jeu > span:last-child, .carte-duel > span:last-child { display: grid; gap: 4px; }
 .carte-jeu b, .carte-duel b { font-size: 21px; font-weight: 650; letter-spacing: -.025em; line-height: 1.15; } .carte-jeu b + span, .carte-duel b + span { font-size: 15.5px; color: var(--gris); line-height: 1.35; }
 .embleme { width: 58px; height: 58px; border-radius: 18px; background: var(--creux); display: grid; place-items: center; font: 600 31px/1 Kanji, serif; flex: none; }
-.carte-jeu.soiree { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 22px; background: var(--indigo); color: #fff; } .carte-jeu.soiree:hover { background: var(--indigo-survol); } .carte-jeu.soiree .embleme { background: #fff; color: #12141c; } .carte-jeu.soiree b { font-size: 27px; } .carte-jeu.soiree b + span { color: #fff; }
+.carte-jeu.soiree { grid-column: span 2; flex-direction: row; align-items: center; gap: 22px; background: var(--indigo); color: #fff; } .carte-jeu.soiree:hover { background: var(--indigo-survol); } .carte-jeu.soiree .embleme { background: #fff; color: #12141c; } .carte-jeu.soiree b { font-size: 27px; } .carte-jeu.soiree b + span { color: #fff; }
 .bandeau { border: 0; border-radius: 26px; background: none; box-shadow: inset 0 0 0 2px var(--creux); padding: 14px 26px 14px 18px; display: flex; align-items: center; gap: 8px; text-align: left; } .bandeau:hover { background: var(--panneau); }
 .bandeau img { width: 58px; background: #cdd3ea; border-radius: 15px; } .bandeau > span { display: grid; margin-left: 12px; } .bandeau b { font-size: 19px; font-weight: 650; } .bandeau span span { color: var(--gris); }
 .fiche-jeu { display: flex; gap: 18px; align-items: center; font-size: 18px; }
@@ -422,7 +422,7 @@ input[type=range] { grid-column: 1 / -1; width: 100%; accent-color: var(--indigo
 .badges { list-style: none; margin: 0; padding: 0; display: grid; gap: 11px; }
 .badges li { display: flex; gap: 14px; align-items: center; } .badges li > div { display: grid; line-height: 1.35; } .badges b { font-weight: 650; }
 .badges li:not(.acquis) .sceau { background: none; color: var(--gris); box-shadow: inset 0 0 0 2px var(--creux); } .badges li:not(.acquis) b { color: var(--gris); }
-#fete { position: fixed; right: 22px; bottom: 22px; z-index: 8; }
+#fete { position: fixed; left: 22px; bottom: 22px; z-index: 8; }
 .annonce-gain { display: flex; gap: 16px; align-items: center; background: var(--encre); color: var(--fond); border-radius: 24px; padding: 17px 24px 17px 18px; max-width: min(400px, calc(100vw - 44px)); box-shadow: 0 18px 50px rgba(0,0,0,.35); animation: page .45s cubic-bezier(.2,.8,.2,1); }
 .annonce-gain > div { display: grid; line-height: 1.35; } .annonce-gain b { font-size: 20px; font-weight: 650; letter-spacing: -.02em; } .annonce-gain .note { color: inherit; opacity: .8; }
 .annonce-gain .sceau { background: var(--indigo); color: #fff; }
@@ -504,6 +504,36 @@ label.champ input { margin-top: 8px; font-weight: 400; }
   .mot { font-size: 12.5px; border-radius: 11px; padding: 14px 2px 5px; } .mot .marque { top: 2px; left: 6px; font-size: 11px; }
   .guide { flex-wrap: wrap; }
 }
+/* Chat, en bas à droite de la page */
+.chat { position: fixed; right: max(clamp(16px, 3vw, 40px), calc((100vw - 1440px) / 2 + 40px)); bottom: 18px; z-index: 4; width: 348px; background: var(--carte); border-radius: 22px; padding: 4px 16px 16px; box-shadow: 0 12px 44px rgba(0, 0, 0, .4), inset 0 0 0 1px var(--creux); }
+:root[data-theme=clair] .chat { background: #fff; box-shadow: 0 12px 40px rgba(18, 20, 28, .16), inset 0 0 0 1px var(--creux); }
+.tete-chat { width: 100%; border: 0; background: none; display: flex; align-items: center; gap: 9px; padding: 11px 4px; text-align: left; } .tete-chat b { font-size: 18px; font-weight: 650; letter-spacing: -.02em; } .tete-chat .note { margin-left: auto; } .tete-chat:hover .note { color: var(--encre); }
+.chat.ferme { padding-bottom: 4px; width: auto; } .chat.ferme .tete-chat { gap: 14px; }
+.chat .fil { max-height: 170px; }
+.salon:has(+ .chat) .panneau { padding-bottom: 170px; } .salon:has(+ .chat:not(.ferme)) .panneau { padding-bottom: 330px; } /* rien ne reste caché derrière le chat */
+@media (max-width: 800px) { .chat { right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); width: min(348px, calc(100vw - 20px)); } .salon:has(+ .chat) .panneau { padding-bottom: 76px; } }
+
+/* Mot du jour : vert bien placée, jaune ailleurs, gris absente */
+:root { --m2: #2a8a53; --m1: #a8750c; --m0: #343844; } :root[data-theme=clair] { --m2: #24804b; --m1: #9a6a08; --m0: #6d7282; }
+.m2 { background: var(--m2); color: #fff; } .m1 { background: var(--m1); color: #fff; } .m0 { background: var(--m0); color: #fff; }
+.mini-mot { display: flex; gap: 5px; } .mini-mot i { width: 30px; height: 30px; border-radius: 8px; } .mini-mot.petit { gap: 2px; } .mini-mot.petit i { width: 9px; height: 9px; border-radius: 2px; }
+.motif-mot { display: grid; gap: 2px; margin-left: auto; }
+.carte-jeu.mot-jour { justify-content: space-between; }
+.page-mot { max-width: 760px; gap: 30px; padding-top: 28px; } .page-mot h1 { font-size: clamp(34px, 4vw, 46px); }
+.jeu-mot { display: grid; justify-items: center; gap: 26px; }
+.grille-mot { display: grid; gap: 7px; } .rangee-mot { display: grid; grid-template-columns: repeat(5, clamp(48px, 7.4vh, 66px)); gap: 7px; }
+.rangee-mot span { aspect-ratio: 1; border-radius: 14px; display: grid; place-items: center; font-size: clamp(25px, 3.7vh, 33px); font-weight: 680; line-height: 1; } .rangee-mot span:not(.m0, .m1, .m2) { box-shadow: inset 0 0 0 2px var(--creux); background: var(--panneau); } .rangee-mot span.plein { box-shadow: inset 0 0 0 2px var(--gris) !important; }
+.rangee-mot .frappe { animation: frappe .12s; } @keyframes frappe { from { transform: scale(1.08); } }
+.devoile span { animation: devoile .5s calc(var(--k) * .16s) backwards; } @keyframes devoile { from { transform: rotateX(90deg); background: var(--panneau); color: transparent; } }
+.refus { animation: refus .32s; } @keyframes refus { 25% { transform: translateX(-7px); } 75% { transform: translateX(7px); } }
+.clavier-mot { display: grid; gap: 7px; width: min(560px, 100%); } .clavier-mot > div { display: flex; gap: 5px; justify-content: center; }
+.clavier-mot button { flex: 1 1 0; max-width: 52px; min-width: 0; height: 52px; border: 0; border-radius: 11px; padding: 0; font-weight: 600; font-size: 17px; touch-action: manipulation; } .clavier-mot button:not(.m0, .m1, .m2) { background: var(--creux); } .clavier-mot button:not(.m0, .m1, .m2, .ok):hover { background: var(--creux-survol); } .clavier-mot .m0 { opacity: .5; }
+.clavier-mot .longue { flex: 2 1 0; max-width: 100px; font-size: 14.5px; } .clavier-mot button.ok { background: var(--indigo); color: #fff; }
+.fin-mot { display: grid; justify-items: center; gap: 12px; text-align: center; } .fin-mot h2 { font-size: 38px; margin: 0; } .fin-mot p { font-size: 18px; } .compte-mot { font-variant-numeric: tabular-nums; }
+.rep-mot { display: grid; gap: 6px; background: var(--panneau); border-radius: 22px; padding: 20px 22px; } .rep-mot div { display: flex; gap: 12px; align-items: center; } .rep-mot span { width: 12px; color: var(--gris); } .rep-mot i { font-style: normal; background: var(--creux); border-radius: 7px; padding: 3px 9px; text-align: right; font-weight: 600; font-size: 15px; } .rep-mot i.ici { background: var(--m2); color: #fff; }
+.invite-mot { text-align: center; } .invite-mot .lien { color: var(--indigo-texte); } .regles-mot summary { font-weight: 650; cursor: pointer; } .regles-mot .regles { margin-top: 12px; }
+@media (max-width: 800px) { .page-mot { gap: 16px; padding-top: 12px; } .page-mot .titre-page { gap: 4px 14px; } .page-mot .titre-page p { font-size: 15px; } .jeu-mot { gap: 16px; } .rangee-mot { grid-template-columns: repeat(5, min(15vw, 6.7vh)); } .clavier-mot button { height: 48px; } .carte-jeu.soiree, .carte-jeu.mot-jour { grid-column: 1 / -1; } .carte-jeu.mot-jour { flex-direction: row-reverse; align-items: center; } .mini-mot i { width: 22px; height: 22px; border-radius: 6px; } .clavier-mot > div { gap: 4px; } .clavier-mot button { border-radius: 9px; } .clavier-mot .longue { font-size: 13px; } }
+
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 
 .salle.telephone .carnet + * { scroll-margin-bottom: 40px; }

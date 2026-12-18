@@ -496,3 +496,42 @@ test('soirée : duels éclair, paris, points', async (t) => {
   for (let k = 0; k < 2; k++) { await host.send({ t: 'start' }); const D = host.s.round.duel; D.forEach((id) => passes.add(id)); await by(bots, D[0]).send({ t: 'game', a: 'parier', id: D[0] }); assert.deepEqual(host.s.round.prets, []); await finirManche(bots, host); if (host.s.round.gagnants.length) assert.equal(host.s.soiree.gains[host.s.round.gagnants[0]], 3); await host.send({ t: 'start' }); }
   assert.equal(passes.size, 4, 'tout le monde passe avant de repasser');
 });
+test('imposteur : une partie dure le nombre de manches choisi, puis désigne le vainqueur', async (t) => {
+  for (const total of [5, 10, 15]) {
+    const { bots, host } = await table(t, 3);
+    await host.send({ t: 'settings', settings: { manches: 7 } }); assert.equal(host.s.settings.manches, 5);
+    await bots[1].send({ t: 'settings', settings: { manches: 15 } }); assert.equal(host.s.settings.manches, 5, 'seul l\'hôte règle');
+    await host.send({ t: 'settings', settings: { manches: total, mode: 'proche', turns: 1 } });
+    const somme = {}, mots = new Set();
+    for (let k = 1; k <= total; k++) {
+      await host.send({ t: 'start' }); assert.equal(host.s.round.phase, 'clues'); assert.equal(host.s.round.partie.n, k - 1);
+      await finirManche(bots, host);
+      const r = host.s.round; assert.equal(r.partie.n, k); mots.add(r.word);
+      for (const [id, n] of Object.entries(r.gain)) somme[id] = (somme[id] || 0) + n;
+      for (const b of bots) assert.equal(r.partie.points[b.id], somme[b.id] || 0);
+    }
+    assert.equal(mots.size >= total - 1, true, 'les mots changent');
+    await bots[1].send({ t: 'start' }); assert.equal(host.s.round.phase, 'result');
+    await host.send({ t: 'start' }); const q = host.s.round.partie, top = Math.max(...Object.values(q.points));
+    assert.equal(host.s.round.phase, 'fin'); assert.deepEqual([...q.gagnants].sort(), Object.keys(q.points).filter((id) => q.points[id] === top).sort());
+    await host.send({ t: 'start' }); assert.equal(host.s.round.phase, 'clues'); assert.equal(host.s.round.partie.n, 0); assert.deepEqual(Object.values(host.s.round.partie.points), [0, 0, 0]);
+  }
+});
+test('imposteur : un départ en cours de partie ne bloque pas la suite', async (t) => {
+  const { bots, host } = await table(t, 4);
+  await host.send({ t: 'settings', settings: { mode: 'proche', turns: 1 } });
+  await host.send({ t: 'start' }); await finirManche(bots, host);
+  await bots[3].send({ t: 'leave' }); const reste = bots.slice(0, 3);
+  for (let k = 2; k <= 5; k++) { await host.send({ t: 'start' }); await finirManche(reste, host); assert.equal(host.s.round.partie.n, k); }
+  await host.send({ t: 'start' }); assert.equal(host.s.round.phase, 'fin'); assert.equal(host.s.round.partie.noms[bots[3].id], 'J3'); assert.ok(!host.s.round.partie.gagnants.includes(bots[3].id));
+  await host.send({ t: 'lobby' }); assert.equal(host.s.round, null); await host.send({ t: 'choose', game: 'dessin' }); assert.equal(host.s.settings.manches, undefined);
+  await host.send({ t: 'start' }); assert.equal(host.s.round.partie, null);
+});
+test('imposteur : les listes de mots sont propres', () => {
+  const P = require('../games/imposteur-mots'), vus = new Set();
+  for (const k in P) for (const w of P[k].words) {
+    assert.equal(w.length, 2, w.join()); const [a, b] = w.map(norm); assert.ok(a && b && a !== b, w.join()); assert.ok(w.every((x) => x.length <= 40));
+    const c = [a, b].sort().join('|'); assert.ok(!vus.has(c), 'paire en double : ' + w.join(' / ')); vus.add(c);
+  }
+  assert.ok(vus.size > 480);
+});

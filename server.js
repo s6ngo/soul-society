@@ -22,7 +22,7 @@ const FILES = new Map();
   }
 })(PUBLIC);
 
-function createServer(comptes, { antispam = true } = {}) {
+function createServer(comptes, { antispam = true, maintenant = Date.now } = {}) {
   const server = http.createServer((req, res) => {
     const url = req.url.split('?')[0];
     if (url === '/sante') return res.end('ok');
@@ -33,7 +33,7 @@ function createServer(comptes, { antispam = true } = {}) {
       res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' });
       return res.end(photo);
     }
-    const file = url === '/' || /^\/(s\/[A-Za-z]{4}|d\/[A-Za-z]{5}|duels|classement|amis|profil)$/.test(url) ? FILES.get('/index.html') : FILES.get(url);
+    const file = url === '/' || /^\/(s\/[A-Za-z]{4}|d\/[A-Za-z]{5}|duels|classement|amis|profil|mot)$/.test(url) ? FILES.get('/index.html') : FILES.get(url);
     if (!file) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Page introuvable'); }
     res.writeHead(200, {
       'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream',
@@ -43,7 +43,7 @@ function createServer(comptes, { antispam = true } = {}) {
     fs.createReadStream(file).pipe(res);
   });
 
-  const salons = new Salons(comptes), duels = new Duels(comptes), api = creerApi(comptes, salons, GAMES);
+  const salons = new Salons(comptes), duels = new Duels(comptes), api = creerApi(comptes, salons, GAMES, maintenant);
   const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 72 * 1024, verifyClient: ({ req }) => memeSite(req) });
   const social = new Social(comptes, salons, duels, () => wss.clients); salons.social = () => social.annoncer(); salons.clients = () => wss.clients;
   wss.on('connection', (ws, req) => {

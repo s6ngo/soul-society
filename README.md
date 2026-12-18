@@ -50,6 +50,7 @@ Garde une seule instance du serveur.
 - `games/auteur-questions.js` et `games/telephone-idees.js` : les questions et les idées de phrases
 - `comptes.js` et `api.js` : les comptes et les profils
 - `duels.js` : les duels en ligne ; `public/duels/` : leurs règles, leurs plateaux et les pièces d'échecs
+- `mot.js` : le mot du jour ; `mot-liste.js` : ses mots ; `public/mot.js` : sa page
 - `social.js` : les amis et qui est connecté
 - `public/pages.js` : les pages Jouer, Duels, Classement, Amis et Profil
 - `salons.js` : les salons, communs à tous les jeux
@@ -63,4 +64,5 @@ Garde une seule instance du serveur.
 ## Logiciels utilisés
 
 - Stockfish (`public/moteur`), moteur d'échecs, licence GPL 3. Code source : https://github.com/nmrugg/stockfish.js
+- Dictionnaire de `mot-liste.js` : tiré de « an-array-of-french-words », (c) 2016 Zeke Sikelianos, licence MIT.
 - chess.js (`public/duels/chess-lib.js`), règles des échecs, licence BSD 2.
