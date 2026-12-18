@@ -133,7 +133,9 @@ label.champ textarea { margin-top: 8px; font-weight: 400; }
 .issue { font-weight: 650; font-size: 15px; width: 4.8em; } .issue.v { color: var(--vert); } .issue.d { color: var(--e0-texte); } .issue.n { color: var(--gris); } .delta { font-variant-numeric: tabular-nums; }
 .teintes { display: flex; gap: 8px; flex-wrap: wrap; } .teintes button { width: 46px; height: 32px; border: 0; border-radius: 10px; } .teintes [aria-pressed=true] { box-shadow: 0 0 0 2px var(--panneau), 0 0 0 5px var(--indigo); }
 dialog.large { width: min(660px, calc(100vw - 24px)); } dialog .onglets.sections { margin-bottom: -4px; }
-.apercu-pieces { display: inline-flex; vertical-align: middle; margin-right: 8px; } .apercu-pieces img { width: 32px; background: #b9c2e0; } dialog a { color: var(--indigo-texte); }
+.apercu-pieces { display: flex; flex: none; border-radius: 7px; overflow: hidden; } .apercu-pieces img { display: block; width: 30px; height: 30px; background: #b9c2e0; }
+.choix-pieces { display: flex; align-items: center; justify-content: center; gap: 9px; white-space: nowrap; } .seg button:has(.choix-pieces) { flex: 1 1 auto; padding-inline: 8px; }
+@media (max-width: 520px) { .choix-pieces { flex-direction: column; gap: 5px; } } dialog a { color: var(--indigo-texte); }
 
 /* Écran d'un duel */
 :root { --j0: #e2536d; --j1: #6a78f7; --claire: #d6dcf0; --sombre: #7784ba; --vert: #5ecb8f; --vert-fond: #16874a; } :root[data-theme=clair] { --j0: #c22a4a; --j1: #4350d8; --vert: #12703c; }
