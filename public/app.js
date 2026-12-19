@@ -27,6 +27,7 @@ const local = store('localStorage'), tab = store('sessionStorage');
 const JEUX = {
   imposteur: { nom: "L'Imposteur", court: 'Un indice écrit chacun, un intrus à démasquer.' },
   dessin: { nom: 'Le Faux Dessinateur', court: 'Un trait chacun, un saboteur dans le dessin.' },
+  culture: { nom: 'Culture G', court: 'Un quiz, des réponses libres, on corrige ensemble.' },
   mots: { nom: 'Mots secrets', court: 'Deux équipes, deux guides, 25 mots.' },
   auteur: { nom: 'Qui a écrit ça ?', court: 'Des réponses anonymes, des auteurs à retrouver.' },
   telephone: { nom: 'Le Téléphone Dessiné', court: 'Phrase, dessin, phrase… et tout dérape.' },
@@ -202,7 +203,7 @@ function table() {
   return h('section', { class: 'salle ' + S.game + (S.round ? ' enjeu' : ''), 'aria-label': 'Les joueurs' },
     h('div', { class: 'rail' }, seats.map(place)), h('div', { class: 'centre' }, centre()));
 }
-const NOUVEAUX = { auteur: () => centreAuteur(), telephone: () => centreTelephone(), traitre: () => centreTraitre(), eclair: () => centreEclair() };
+const NOUVEAUX = { auteur: () => centreAuteur(), telephone: () => centreTelephone(), traitre: () => centreTraitre(), eclair: () => centreEclair(), culture: () => centreCulture() };
 // Les plaquettes des jeux où tout le monde joue en même temps.
 function placeSimple(p, i) {
   const r = S.round, inR = r.order.includes(p.id), T = S.game === 'traitre', chef = T && r.chef === p.id, moi = p.id === S.me;
@@ -283,6 +284,7 @@ function centre() {
   if (r.phase === 'vote') return [S.game === 'dessin' ? h('div', { class: 'planche' }, carte(), feuille()) : carte(), h('h2', null, r.count > 1 ? 'Qui sont les imposteurs ?' : "Qui est l'imposteur ?"),
     r.inRound && h('p', null, r.myVote ? `Tu votes contre ${nm(r.myVote)}. Tu peux encore changer.` : 'Discutez en vocal, puis clique sur une plaquette pour voter.'),
     host && btn('Clore le vote', () => { if (confirm("Clore le vote maintenant ? Ceux qui n'ont pas voté ne compteront pas.")) send({ t: 'game', a: 'closeVote' }); }, 'calme petit')];
+  if (r.phase === 'guess' && S.game === 'dessin') return devineDessin();
   if (r.phase === 'guess') {
     const me = r.accused === S.me;
     return [S.game === 'dessin' && feuille(), h('h2', null, me ? 'Démasqué !' : `${who(r.accused)?.name} est démasqué !`),
@@ -295,17 +297,26 @@ function centre() {
   const title = { table: 'Le groupe gagne', vol: 'Mot volé', imposteur: many ? 'Les imposteurs gagnent' : "L'imposteur gagne", annulee: 'Manche annulée' }[r.winner];
   const txt = {
     table: r.guess ? `${who(r.accused)?.name} a tenté « ${r.guess} ». Raté.` : r.near ? `${who(r.accused)?.name} était l'imposteur, sans le savoir.` : `${who(r.accused)?.name} était bien l'imposteur.`,
-    vol: `${who(r.accused)?.name} est démasqué, mais a trouvé le mot.`,
+    vol: S.game === 'dessin' ? `${liste(r.voleurs)} ${r.voleurs.length > 1 ? 'ont' : 'a'} trouvé le mot et rafle${r.voleurs.length > 1 ? 'nt' : ''} les points. Les autres n'ont rien.` : `${who(r.accused)?.name} est démasqué, mais a trouvé le mot.`,
     imposteur: (r.accused ? (r.accused === S.me ? 'Tu as été accusé à tort. ' : `Vous avez accusé ${nm(r.accused)}, à tort. `) : 'Pas de majorité au vote. ') + (many ? `C'étaient ${names}.` : r.impostors[0] === S.me ? "L'imposteur, c'était toi." : `C'était ${names}.`),
     annulee: many ? 'Les imposteurs ont quitté la salle.' : "L'imposteur a quitté la salle.",
   }[r.winner];
-  const bilan = [h('h2', null, title), h('p', null, txt),
+  const rates = S.game === 'dessin' && r.devine && Object.entries(r.devine).filter(([id, x]) => x && !r.voleurs?.includes(id));
+  const bilan = [h('h2', null, title), h('p', null, txt), rates?.length > 0 && h('p', { class: 'note' }, rates.map(([id, x]) => `${who(id)?.name ?? 'Parti'} a tenté « ${x} ».`).join(' ')),
     h('div', { class: 'papier ouvert' }, h('span', { class: 'note' }, 'Le mot était'), h('strong', null, r.word), r.near && h('span', { class: 'note' }, `L'imposteur avait « ${r.near} »`)),
     r.partie ? boutonsFin(r.partie.n >= r.partie.total ? 'Voir le vainqueur' : 'Manche suivante', r.partie.n >= r.partie.total ? 'Retour au salon' : 'Arrêter la partie') : boutonsFin('Nouvelle manche', 'Changer les réglages')];
   return S.game === 'dessin' ? h('div', { class: 'bilan' }, feuille(), h('div', null, bilan)) : bilan;
 }
 
 /* ---------- Le Faux Dessinateur ---------- */
+// Après le vote, l'imposteur tente toujours de trouver le mot. S'il y arrive, il prend tous les points.
+function devineDessin() {
+  const r = S.round, moi = r.suspects.includes(S.me), reste = r.attendus.includes(S.me), envoyer = (text) => send({ t: 'game', a: 'guess', text }), noms = liste(r.suspects), plus = r.suspects.length > 1;
+  return [feuille(), h('h2', null, moi ? (r.demasque ? 'Démasqué !' : 'Tu es passé entre les mailles !') : r.demasque ? `${noms} ${plus ? 'sont démasqués' : 'est démasqué'} !` : `Raté, c'était ${noms} !`),
+    h('p', null, !moi ? `${noms} ${plus ? 'peuvent' : 'peut'} encore trouver votre mot et rafler tous les points. Ne dites rien.` : (r.mode === 'proche' ? `L'imposteur, c'était toi : ton mot était « ${r.card.word} ». ` : '') + 'Quel était le mot des autres ? Si tu trouves, tu prends les points de la manche et les autres n\'ont rien.'),
+    reste && h('form', { onsubmit: (e) => { e.preventDefault(); if (!(draft.guess || '').trim()) return toast('Écris une réponse, même au hasard.'); envoyer(draft.guess); } }, field('guess', { maxlength: 40, placeholder: 'Le mot des autres', 'aria-label': 'Le mot des autres' }), h('button', { class: 'btn' }, 'Valider ma réponse')),
+    h('div', { class: 'rang' }, reste && btn('Je ne sais pas', () => envoyer(''), 'calme petit'), isHost() && r.attendus.some((id) => !who(id)?.on) && btn('Passer sa réponse', () => send({ t: 'game', a: 'skipGuess' }), 'calme petit'))];
+}
 const NS = 'http://www.w3.org/2000/svg', ENCRE = 1500;
 const svg = (tag, props, ...kids) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(props)) e.setAttribute(k, v); e.append(...kids); return e; };
 let trait = [], vif = [], encre = 0, dessine = false, envoi = 0;
@@ -412,6 +423,7 @@ const liste = (ids) => ids.map((id) => who(id)?.name ?? 'quelqu\'un').join(' et 
 function rendre(auto) {
   const r = S.round, text = (draft.rep || '').trim();
   if (S.game === 'auteur' && r.phase === 'ecrire' && (text || !auto)) jeu('ecrire', { text });
+  if (S.game === 'culture' && r.phase === 'question' && (text || !auto)) jeu('repondre', { text });
   if (S.game === 'telephone' && r.phase === 'ecrire' && (text || !auto)) jeu('rendre', { text });
   if (S.game === 'telephone' && r.phase === 'dessiner' && (toile.traits.length || !auto)) jeu('rendre', { dessin: toile.traits });
 }
@@ -592,11 +604,12 @@ function scores() {
 }
 const REGLES_GROUPE = {
     imposteur: ["Tout le monde a le même mot, sauf l'imposteur, qui a un mot proche (ou aucun, selon les réglages).", "Chacun son tour, écris un indice en un mot : assez clair pour tes alliés, assez flou pour l'imposteur.", "Avec un mot proche, personne ne sait qui est l'imposteur, même pas lui. Si tes indices détonnent, c'est peut-être toi.", "Discutez en vocal, puis votez. En cas d'égalité, l'imposteur s'en sort.", "Démasqué : 2 points pour chacun des autres. Sinon : 3 points pour lui, 1 pour ceux qui avaient vu juste.", "S'il n'avait aucun mot, il a une dernière chance de deviner le vôtre : 2 points pour lui, 1 pour les autres.", "La partie dure 5, 10 ou 15 manches, au choix de l'hôte. À la fin, le plus de points gagne."],
-    dessin: ["Vous dessinez tous le même mot sur la même feuille, sauf l'imposteur.", "Chacun son tour, un seul trait, sans lever le stylo. L'encre est limitée.", "Avec un mot proche, l'imposteur dessine autre chose sans le savoir. Avec « aucun mot », il sait qu'il doit gâcher le dessin sans se faire repérer.", "Chaque joueur a sa couleur. Discutez en vocal, puis votez.", "Les points sont les mêmes que pour L'Imposteur."],
+    dessin: ["Vous dessinez tous le même mot sur la même feuille, sauf l'imposteur.", "Chacun son tour, un seul trait, sans lever le stylo. L'encre est limitée.", "Avec un mot proche, l'imposteur dessine autre chose sans le savoir. Avec « aucun mot », il sait qu'il doit gâcher le dessin sans se faire repérer.", "Chaque joueur a sa couleur. Discutez en vocal, puis votez.", "Démasqué : 2 points pour chacun des autres. Sinon : 3 points pour lui, 1 pour ceux qui avaient vu juste.", "Après le vote, l'imposteur peut toujours tenter de trouver le mot. S'il trouve, il prend 3 points et les autres n'ont rien."],
     mots: ['Deux équipes, les Shinigami et les Quincy, cherchent leurs mots sur la grille. Seuls les guides voient à qui appartient chaque mot.', "Le guide écrit un seul mot et un nombre : combien de mots de la grille vont avec.", "Ses coéquipiers pointent un mot, en parlent, puis le révèlent. Ils ont droit à un essai de plus que le nombre annoncé.", "Un mot neutre ou adverse termine le tour. Le mot noir fait perdre la partie tout de suite.", 'La première équipe qui trouve tous ses mots gagne 2 points par joueur.', 'En vocal, le guide ne dit rien : ni oui, ni non, ni soupir.'],
     auteur: ["Une question s'affiche. Tout le monde répond en secret, en même temps.", "Les réponses apparaissent mélangées, sans nom. Attribue chacune à un joueur.", '1 point pour chaque auteur retrouvé.', "2 points si personne n'a reconnu ta réponse. Écrire comme un autre, ça paie.", 'À la fin, le plus de points gagne.'],
     telephone: ['Chacun écrit une phrase, puis la passe au suivant, qui la dessine.', 'Le suivant ne voit que le dessin et écrit ce qu\'il croit voir, et ainsi de suite.', "Quand les carnets ont fait le tour, l'hôte tourne les pages et on découvre ce qui s'est passé.", 'Donne un coup de cœur aux meilleures pages : 1 point pour leur auteur. Le plus aimé gagne.'],
     traitre: ['La plupart sont des Shinigami. Les autres sont des Quincy infiltrés, et eux se connaissent.', 'À chaque mission, le chef choisit une équipe. Tout le monde vote pour ou contre.', "Si l'équipe est acceptée, ses membres agissent en secret. Un Quincy peut saboter, un Shinigami jamais.", 'Un seul sabotage suffit à faire échouer la mission (deux à la 4e mission, à partir de 7 joueurs).', 'Trois missions réussies : les Shinigami gagnent. Trois échouées, ou cinq équipes refusées de suite : les Quincy gagnent.', "À 4 joueurs, l'infiltré est seul : il gagne dès 2 missions échouées.", '2 points pour chaque joueur du camp gagnant. Discutez, accusez, mentez.'],
+    culture: ['Tout le monde répond à la même question en même temps. Chaque question vaut de 1 à 3 points selon sa difficulté.', 'Les réponses ne sont montrées qu\'à la fin : on corrige alors les questions une par une.', 'Le site propose une correction, l\'hôte a le dernier mot : il clique sur une réponse pour l\'accepter ou la refuser.', 'Pour les nombres, le plus proche gagne. Pour les listes, sépare tes réponses par des virgules.', 'Les points restent cachés jusqu\'au classement final.'],
     soiree: ['Les jeux choisis s\'enchaînent au hasard, duels éclair compris.', 'Une victoire vaut 3 points, marquer sans gagner en vaut 1.', 'À la dernière manche, celui qui a le plus de points remporte la soirée.'],
     eclair: ['Deux joueurs tirés au sort s\'affrontent dans un duel très court.', 'Les autres parient sur le gagnant.', 'Le gagnant prend 3 points, un bon pari en vaut 1.'],
 };
@@ -613,7 +626,9 @@ function reglages() {
     h('fieldset', { class: 'choix' }, h('legend', null, 'Questions'), h('div', { class: 'cases' }, S.options.packs.map((k) => h('label', null, h('input', { type: 'checkbox', 'data-fk': 'p' + k.id, disabled: off, checked: s.packs.includes(k.id), onchange: (e) => set({ packs: e.target.checked ? [...s.packs, k.id] : s.packs.filter((x) => x !== k.id) }) }), k.id === 'perso' ? `Vos questions (${S.players.reduce((n, p) => n + p.questions, 0)})` : k.name)))));
   if (S.game === 'soiree') return bloc(seg('Nombre de manches', 'total', [[3, '3'], [5, '5'], [8, '8'], [12, '12']]),
     h('fieldset', { class: 'choix' }, h('legend', null, 'Jeux de la soirée'), h('div', { class: 'cases' }, Object.entries(JEUX_TOUS).filter(([k]) => k !== 'soiree').map(([k, j]) => h('label', null, h('input', { type: 'checkbox', 'data-fk': 'p' + k, disabled: off, checked: s.jeux.includes(k), onchange: (e) => set({ jeux: e.target.checked ? [...s.jeux, k] : s.jeux.filter((x) => x !== k) }) }), j.nom)))),
-    h('p', { class: 'note' }, 'Chaque jeu garde ses réglages, sauf « Qui a écrit ça ? », limité à 3 questions. Une victoire vaut 3 points, marquer sans gagner en vaut 1.'));
+    h('p', { class: 'note' }, 'Chaque jeu garde ses réglages, sauf « Qui a écrit ça ? », limité à 3 questions, et « Culture G », limité à 5. Une victoire vaut 3 points, marquer sans gagner en vaut 1.'));
+  if (S.game === 'culture') return bloc(seg('Nombre de questions', 'total', [[10, '10'], [20, '20'], [30, '30'], [40, '40']]), seg('Temps par question', 'timer', [[15, '15 s'], [30, '30 s'], [45, '45 s'], [60, '1 min']]),
+    h('fieldset', { class: 'choix' }, h('legend', null, 'Thèmes'), h('div', { class: 'cases' }, S.options.packs.map((k) => h('label', null, h('input', { type: 'checkbox', 'data-fk': 'p' + k.id, disabled: off, checked: s.packs.includes(k.id), onchange: (e) => set({ packs: e.target.checked ? [...s.packs, k.id] : s.packs.filter((x) => x !== k.id) }) }), k.name)))));
   if (S.game === 'telephone') return bloc(seg('Temps par page', 'timer', [[0, 'Libre'], [60, '1 min'], [90, '1 min 30'], [120, '2 min']]));
   if (S.game === 'traitre') return bloc(h('div', null, seg('Votes', 'votes', [['publics', 'Publics'], ['secrets', 'Secrets']]), h('p', { class: 'note', style: 'margin-top:5px' }, s.votes === 'publics' ? 'Après chaque vote, on voit qui était pour ou contre.' : 'On ne voit que le résultat. Plus dur pour les Shinigami.')));
   if (S.game === 'mots') return h('section', { style: 'display:grid;gap:14px' }, tete, seg('Temps par tour', 'timer', [[0, 'Libre'], [60, '1 min'], [120, '2 min']]));

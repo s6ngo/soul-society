@@ -434,7 +434,7 @@ async function finirManche(bots, host) {
     const R = r(), G = host.s.game;
     if (G === 'imposteur' || G === 'dessin') {
       if (R.phase === 'clues') await j(by(bots, R.speaker), { a: 'clue', text: 'i' + R.turn, pts: [1, 1, 9, 9] });
-      else if (R.phase === 'guess') await j(by(bots, R.accused), { a: 'guess', text: 'zz' });
+      else if (R.phase === 'guess') await j(by(bots, R.attendus?.[0] ?? R.accused), { a: 'guess', text: 'zz' });
       else for (const b of bots) await j(b, { a: 'vote', id: bots.find((x) => x !== b).id });
     } else if (G === 'eclair') {
       if (R.phase === 'pari') { for (const b of bots) if (!R.duel.includes(b.id)) await j(b, { a: 'parier', id: R.duel[0] }); }
@@ -445,6 +445,8 @@ async function finirManche(bots, host) {
       else { const b = bots.find((x) => R.sides[R.side].includes(x.id) && !R.guides.includes(x.id)), i = R.cells.findIndex((c) => !c.seen); await j(b, { a: 'pointe', i }); await j(b, { a: 'revele', i }); }
     } else if (G === 'auteur') {
       if (R.phase === 'ecrire') for (const b of bots) await j(b, { a: 'ecrire', text: 'r' + b.id }); else if (R.phase === 'deviner') for (const b of bots) await j(b, { a: 'pret' }); else await j(host, { a: 'suite' });
+    } else if (G === 'culture') {
+      if (R.phase === 'question') for (const [i, b] of bots.entries()) await j(b, i ? { a: 'passer' } : { a: 'repondre', text: R.question.type === 'choix' ? R.question.choix[0] : R.question.type === 'vf' ? 'Vrai' : 'zz' }); else { if (!R.n && R.copies.some((c) => c.text && !c.ok)) await j(host, { a: 'juger', id: R.copies.find((c) => c.text).id }); await j(host, { a: 'suite' }); }
     } else if (G === 'telephone') {
       if (R.phase === 'revele') { if (!R.page) await j(bots.find((b) => b.id !== R.pages[0].id), { a: 'coeur', i: 0 }); await j(host, { a: 'page', de: R.livre * 100 + R.page }); }
       else for (const b of bots) await j(b, R.phase === 'dessiner' ? { a: 'rendre', dessin: trait() } : { a: 'rendre', text: 'p' });
@@ -455,9 +457,9 @@ async function finirManche(bots, host) {
   }
   assert.ok(r().over, host.s.game);
 }
-test('soirée endiablée : les six jeux s\'enchaînent, points et vainqueur', async (t) => {
+test('soirée endiablée : les sept jeux s\'enchaînent, points et vainqueur', async (t) => {
   const { bots, host } = await table(t, 4);
-  await host.send({ t: 'choose', game: 'soiree' }); await host.send({ t: 'settings', settings: { total: 8, jeux: ['imposteur', 'dessin', 'mots', 'auteur', 'telephone', 'traitre'] } });
+  await host.send({ t: 'choose', game: 'soiree' }); await host.send({ t: 'settings', settings: { total: 8, jeux: ['imposteur', 'dessin', 'mots', 'auteur', 'telephone', 'traitre', 'culture'] } });
   await bots[1].send({ t: 'start' }); assert.equal(host.s.soiree, null);
   await host.send({ t: 'start' });
   const vus = [];
@@ -468,7 +470,7 @@ test('soirée endiablée : les six jeux s\'enchaînent, points et vainqueur', as
     await finirManche(bots, host); assert.equal(host.s.soiree.n, k + 1);
     await host.send({ t: 'start' });
   }
-  assert.equal(new Set(vus.slice(0, 6)).size, 6, 'les six jeux passent avant toute répétition'); assert.ok(vus.every((x, i) => x !== vus[i - 1]));
+  assert.equal(new Set(vus.slice(0, 7)).size, 7, 'les sept jeux passent avant toute répétition'); assert.ok(vus.every((x, i) => x !== vus[i - 1]));
   const s = host.s.soiree; assert.equal(s.phase, 'fin'); const top = Math.max(...Object.values(s.points));
   assert.ok(top >= 3); assert.deepEqual(s.gagnants.sort(), Object.keys(s.points).filter((id) => s.points[id] === top).sort());
   await host.send({ t: 'lobby' }); assert.equal(host.s.soiree, null); assert.equal(host.s.game, 'soiree');
@@ -534,4 +536,67 @@ test('imposteur : les listes de mots sont propres', () => {
     const c = [a, b].sort().join('|'); assert.ok(!vus.has(c), 'paire en double : ' + w.join(' / ')); vus.add(c);
   }
   assert.ok(vus.size > 480);
+});
+
+// Faux Dessinateur : après le vote, l'imposteur tente toujours le mot.
+async function dessinJusquauVol(t, n, reglages, demasque) {
+  const { bots, host } = await table(t, n); await host.send({ t: 'choose', game: 'dessin' }); await host.send({ t: 'settings', settings: { turns: 1, ...reglages } }); await host.send({ t: 'start' });
+  while (host.s.round.phase === 'clues') { const r = host.s.round; await by(bots, r.speaker).send({ t: 'game', a: 'clue', turn: r.turn, pts: [1, 1, 9, 9] }); }
+  const w = bots.map((b) => b.s.round.card.word ?? null), mot = w.filter(Boolean).sort((a, b) => w.filter((y) => y === b).length - w.filter((y) => y === a).length)[0], imps = bots.filter((b, i) => w[i] !== mot), bons = bots.filter((b, i) => w[i] === mot);
+  for (const b of bots) await b.send({ t: 'game', a: 'vote', id: demasque ? (b === imps[0] ? bons[0] : imps[0]).id : (b === bons[0] ? imps[0] : bons[0]).id });
+  return { bots, host, mot, imps, bons };
+}
+test('faux dessinateur : l\'imposteur qui trouve le mot prend tout, démasqué ou non', async (t) => {
+  for (const mode of ['proche', 'vide']) for (const demasque of [true, false]) {
+    const { host, mot, imps, bons } = await dessinJusquauVol(t, 4, { mode }, demasque); let r = host.s.round;
+    assert.equal(r.phase, 'guess'); assert.deepEqual(r.suspects, [imps[0].id]); assert.equal(r.demasque, demasque); assert.equal(bons[0].s.round.word, undefined);
+    assert.ok(!JSON.stringify(imps[0].s).includes(JSON.stringify(mot)), 'le mot ne fuit pas');
+    await bons[0].send({ t: 'game', a: 'guess', text: mot }); assert.equal(host.s.round.phase, 'guess');
+    await imps[0].send({ t: 'game', a: 'guess', text: ' ' + mot.toUpperCase() }); r = host.s.round;
+    assert.equal(r.winner, 'vol'); assert.deepEqual(r.gain, { [imps[0].id]: 3 }); assert.equal(imps[0].s.round.won, true); assert.equal(bons[0].s.round.won, false);
+  }
+});
+test('faux dessinateur : s\'il rate, les points restent ceux du vote', async (t) => {
+  let x = await dessinJusquauVol(t, 4, {}, true); await x.imps[0].send({ t: 'game', a: 'guess', text: 'zzz' }); assert.equal(x.host.s.round.winner, 'table'); assert.deepEqual(x.host.s.round.gain, Object.fromEntries(x.bons.map((b) => [b.id, 2]))); assert.equal(x.host.s.round.devine[x.imps[0].id], 'zzz');
+  x = await dessinJusquauVol(t, 4, {}, false); await x.imps[0].send({ t: 'game', a: 'guess', text: '' }); assert.equal(x.host.s.round.winner, 'imposteur'); assert.equal(x.host.s.round.gain[x.imps[0].id], 3); assert.equal(x.host.s.round.gain[x.bons[0].id], 1);
+  // deux imposteurs : chacun tente sa chance, un seul trouve
+  x = await dessinJusquauVol(t, 5, { impostors: 2 }, false); await x.imps[0].send({ t: 'game', a: 'guess', text: 'zzz' }); assert.equal(x.host.s.round.phase, 'guess'); assert.equal(x.host.s.round.attendus.length, 1);
+  await x.imps[0].send({ t: 'game', a: 'guess', text: x.mot }); assert.equal(x.host.s.round.phase, 'guess', 'un seul essai'); await x.imps[1].send({ t: 'game', a: 'guess', text: x.mot }); assert.deepEqual(x.host.s.round.gain, { [x.imps[1].id]: 3 });
+});
+test('culture : réponses cachées, correction par l\'hôte, points et classement', async (t) => {
+  const { bots, host } = await table(t, 3); await host.send({ t: 'choose', game: 'culture' }); await host.send({ t: 'settings', settings: { total: 7, timer: 5 } }); assert.equal(host.s.settings.total, 10); assert.equal(host.s.settings.timer, 30);
+  await host.send({ t: 'settings', settings: { packs: [] } }); await host.send({ t: 'start' }); assert.match(host.err.msg, /thème/);
+  await host.send({ t: 'settings', settings: { packs: ['histoire', 'drapeaux'] } }); await host.send({ t: 'start' });
+  const P = require('../games/culture-questions'), T = [...P.histoire.questions, ...P.drapeaux.questions], vues = new Set(), j = (b, m) => b.send({ t: 'game', turn: host.s.round.turn, ...m }), bonnes = [];
+  for (let k = 0; k < 10; k++) {
+    const r = host.s.round, q = r.question; assert.equal(r.phase, 'question'); assert.equal(r.n, k); assert.equal(r.reponse, undefined); assert.equal(r.copies, undefined); assert.equal(q.rep, undefined); assert.ok(r.deadline);
+    const vrai = T.find((x) => x.type === q.type && (q.type === 'drapeau' ? x.montre === q.montre : x.q === q.q && (q.type !== 'lettres' || [...x.rep[0].toUpperCase()].sort().join('') === [...q.montre].sort().join('')) && (q.type !== 'emoji' || x.montre === q.montre))); vues.add(vrai); bonnes.push(vrai);
+    if (q.type === 'lettres') assert.notEqual(q.montre, vrai.rep[0].toUpperCase());
+    await j(bots[1], { a: 'repondre', text: q.type === 'liste' ? vrai.rep.slice(0, q.combien).join(', ') : vrai.rep[0] }); assert.equal(host.s.round.n, k); assert.ok(!JSON.stringify(host.s.round).includes('"text"'));
+    if (k === 0) { await j(bots[1], { a: 'modifier' }); assert.equal(host.s.round.prets.length, 0); await j(bots[1], { a: 'repondre', text: q.type === 'liste' ? vrai.rep.slice(0, q.combien).join(', ') : vrai.rep[0] }); }
+    await j(bots[2], { a: 'passer' }); await j(host, { a: 'passer' });
+  }
+  assert.equal(vues.size, 10, 'pas de doublon');
+  let r = host.s.round; assert.equal(r.phase, 'correction'); assert.equal(r.deadline, 0); assert.ok(host.s.players.every((p) => p.score === 0), 'scores cachés');
+  let total = 0;
+  for (let k = 0; k < 10; k++) {
+    r = host.s.round; assert.equal(r.n, k); const c = r.copies.find((x) => x.id === bots[1].id); assert.equal(c.ok, true, r.question.q + ' ' + c.text); total += r.question.pts;
+    if (k === 1) { await j(bots[1], { a: 'juger', id: bots[1].id }); assert.equal(host.s.round.copies.find((x) => x.id === bots[1].id).ok, true); await j(host, { a: 'juger', id: bots[1].id }); assert.equal(host.s.round.copies.find((x) => x.id === bots[1].id).ok, false); total -= r.question.pts; await j(host, { a: 'avant' }); assert.equal(host.s.round.n, 0); await j(host, { a: 'suite' }); }
+    await j(bots[1], { a: 'suite' }); assert.equal(host.s.round.n, k); await j(host, { a: 'suite' });
+  }
+  r = host.s.round; assert.ok(r.over); assert.deepEqual(r.gain, { [bots[1].id]: total }); assert.deepEqual(r.gagnants, [bots[1].id]); assert.equal(host.s.players.find((p) => p.id === bots[1].id).score, total);
+});
+test('culture : correction automatique et banque de questions', () => {
+  const { juger } = require('../games/culture'), P = require('../games/culture-questions'), ids = new Set(); let n = 0;
+  for (const k in P) for (const q of P[k].questions) {
+    n++; assert.ok(!ids.has(q.id), 'double : ' + q.q); ids.add(q.id); assert.ok([1, 2, 3].includes(q.pts) && q.q && q.rep[0], JSON.stringify(q));
+    if (q.type === 'choix') assert.equal(new Set(q.choix).size, 4, q.q); if (q.type === 'vf') assert.ok(['Vrai', 'Faux'].includes(q.rep[0]), q.q); if (q.type === 'nombre') assert.ok(Number(q.rep[0]) > 0, q.q);
+    assert.equal(juger(q, { a: q.type === 'liste' ? q.rep.slice(0, q.combien).join(', ') : q.rep[0] }).a, true, q.q); if (q.type !== 'nombre') assert.equal(juger(q, { a: 'qzxw' }).a, false, q.q);
+  }
+  assert.ok(n > 450);
+  const Q = (type, rep, o) => ({ type, rep, ...o });
+  assert.deepEqual(juger(Q('nombre', ['330']), { a: '300 m', b: '350', c: '310', d: 'aucune idée', e: '350m' }), { a: false, b: true, c: true, e: true });
+  assert.deepEqual(juger(Q('nombre', ['384400']), { a: '384 400 km', b: '400000' }), { a: true, b: false });
+  assert.deepEqual(juger(Q('texte', ['1789']), { a: '1788', b: 'en 1789', c: '1789 ' }), { a: false, b: true, c: true });
+  assert.deepEqual(juger(Q('liste', ['Gâteau', 'Râteau', 'Château'], { combien: 2 }), { a: 'gateau, rateau', b: 'gateau, gateau', c: 'château et gâteau', d: 'gateau' }), { a: true, b: false, c: true, d: false });
 });

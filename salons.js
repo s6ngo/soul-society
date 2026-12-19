@@ -1,7 +1,7 @@
 // Le socle commun à tous les jeux : salons, pseudos, hôte, reconnexion, scores.
 // Un jeu ne s'occupe que de ses règles (voir le dossier games).
 const crypto = require('crypto');
-const GAMES = { imposteur: require('./games/imposteur'), dessin: require('./games/dessin'), mots: require('./games/mots'), auteur: require('./games/auteur'), telephone: require('./games/telephone'), traitre: require('./games/traitre'), eclair: require('./games/eclair') };
+const GAMES = { imposteur: require('./games/imposteur'), dessin: require('./games/dessin'), mots: require('./games/mots'), auteur: require('./games/auteur'), telephone: require('./games/telephone'), traitre: require('./games/traitre'), culture: require('./games/culture'), eclair: require('./games/eclair') };
 const soiree = require('./games/soiree')({ ...GAMES });
 GAMES.soiree = soiree;
 const { parseWords } = require('./games/commun');
@@ -178,7 +178,7 @@ class Salons {
     do { code = Array.from({ length: 4 }, () => LETTERS[crypto.randomInt(LETTERS.length)]).join(''); } while (this.rooms.has(code));
     const room = { code, gameId: Object.hasOwn(GAMES, m.game ?? '') && !GAMES[m.game].cache ? m.game : 'imposteur', config: Object.fromEntries(Object.entries(GAMES).map(([k, g]) => [k, g.settings({})])), soiree: null, chat: [],
       get jeu() { return this.soiree?.jeu || this.gameId; }, // le jeu en cours, même pendant une soirée
-      get settings() { const c = this.config[this.jeu]; return this.soiree && this.jeu === 'auteur' ? { ...c, total: 3 } : c; }, teams: {}, players: [], hostId: null, round: null, used: new Set(), colors: 0 };
+      get settings() { const c = this.config[this.jeu]; return !this.soiree ? c : this.jeu === 'auteur' ? { ...c, total: 3 } : this.jeu === 'culture' ? { ...c, total: 5 } : c; }, teams: {}, players: [], hostId: null, round: null, used: new Set(), colors: 0 };
     room.update = () => this.push(room);
     this.rooms.set(code, room);
     this.seat(ws, room, name);

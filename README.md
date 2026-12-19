@@ -50,6 +50,7 @@ Garde une seule instance du serveur.
 - `games/auteur-questions.js` et `games/telephone-idees.js` : les questions et les idées de phrases
 - `comptes.js` et `api.js` : les comptes et les profils
 - `duels.js` : les duels en ligne ; `public/duels/` : leurs règles, leurs plateaux et les pièces d'échecs
+- `games/culture.js` : le quiz Culture G ; `games/culture-questions.js` : ses questions (le mode d'emploi pour en ajouter est en haut du fichier)
 - `mot.js` : le mot du jour ; `mot-liste.js` : ses mots ; `public/mot.js` : sa page
 - `social.js` : les amis et qui est connecté
 - `public/pages.js` : les pages Jouer, Duels, Classement, Amis et Profil

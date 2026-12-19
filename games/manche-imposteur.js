@@ -1,5 +1,6 @@
 // Les règles communes à L'Imposteur (on écrit un indice) et au Faux Dessinateur (on fait un trait).
-// Déroulé : clues (chacun son tour) -> vote -> guess (seulement si l'imposteur n'avait aucun mot) -> result
+// Déroulé : clues (chacun son tour) -> vote -> guess -> result
+// guess : à L'Imposteur, seulement s'il est démasqué sans avoir eu de mot. Au Faux Dessinateur, toujours : s'il trouve le mot, il prend les points de la manche et les autres n'ont rien.
 const { rnd, shuffle, txt, oneOf, newId, norm, same, present, find } = require('./commun');
 
 // Un indice doit être un vrai mot, nouveau, et ne pas contenir le mot secret du joueur.
@@ -119,6 +120,7 @@ function tally(room) {
   const top = Math.max(0, ...Object.values(count));
   const first = Object.keys(count).filter((id) => count[id] === top);
   r.accused = first.length === 1 ? first[0] : null;
+  if (dessin) { r.avant = r.impostors.includes(r.accused) ? 'table' : 'imposteur'; r.phase = 'guess'; r.devine = {}; return devinettes(room); }
   if (r.accused && r.impostors.includes(r.accused)) {
     // Avec un mot proche, pas de seconde chance : démasqué, c'est perdu.
     if (r.mode === 'proche') return finish(room, 'table');
@@ -127,15 +129,24 @@ function tally(room) {
   finish(room, 'imposteur');
 }
 
+// Faux Dessinateur : chaque imposteur encore là propose un mot, puis on compte.
+function devinettes(room) {
+  const r = room.round;
+  if (r.impostors.some((id) => r.devine[id] === undefined && !(find(room, id)?.gone ?? true))) return;
+  r.voleurs = r.impostors.filter((id) => r.devine[id] && same(r.devine[id], r.word));
+  finish(room, r.voleurs.length ? 'vol' : r.avant);
+}
+
 function finish(room, winner) {
   const r = room.round, gain = {};
   clearTimeout(room.turnTimer);
   // Les gagnants de la manche, pour les statistiques de chacun.
-  r.won = winner === 'annulee' ? null : r.order.filter((id) => (winner === 'vol' ? id === r.accused : r.impostors.includes(id) === (winner === 'imposteur')));
+  r.won = winner === 'annulee' ? null : r.order.filter((id) => (winner === 'vol' ? (dessin ? r.voleurs.includes(id) : id === r.accused) : r.impostors.includes(id) === (winner === 'imposteur')));
   const give = (id, n) => { gain[id] = (gain[id] || 0) + n; };
   for (const id of r.order) {
     const imp = r.impostors.includes(id);
     if (winner === 'table' && !imp) give(id, 2);                       // démasqué, mot non trouvé
+    if (winner === 'vol' && dessin) { if (r.voleurs.includes(id)) give(id, 3); continue; } // il rafle la manche
     if (winner === 'vol') give(id, imp ? (id === r.accused ? 2 : 0) : 1); // démasqué, mais il trouve le mot
     if (winner === 'imposteur') {
       if (imp) give(id, 3);                                            // il s'en sort
@@ -184,11 +195,22 @@ function action(room, p, m, host) {
       if (!host || r.phase !== 'vote') return false;
       tally(room); return true;
     case 'guess': {
-      if (r.phase !== 'guess' || p.id !== r.accused) return false;
+      if (r.phase !== 'guess') return false;
+      if (dessin) {
+        if (!r.impostors.includes(p.id) || r.devine[p.id] !== undefined) return false;
+        r.devine[p.id] = txt(m.text, 40); devinettes(room); return true;
+      }
+      if (p.id !== r.accused) return false;
       r.guess = txt(m.text, 40);
       finish(room, same(r.guess, r.word) ? 'vol' : 'table'); return true;
     }
     case 'skipGuess':
+      if (dessin) { // l'hôte passe les imposteurs déconnectés
+        const absents = host && r.phase === 'guess' ? r.impostors.filter((id) => r.devine[id] === undefined && !find(room, id)?.ws) : [];
+        for (const id of absents) r.devine[id] = '';
+        if (absents.length) devinettes(room);
+        return absents.length > 0;
+      }
       if (!host || r.phase !== 'guess' || find(room, r.accused)?.ws) return false;
       r.guess = ''; finish(room, 'table'); return true;
   }
@@ -209,6 +231,7 @@ function presence(room) {
   if (r.impostors.every((id) => find(room, id)?.gone ?? true)) return finish(room, 'annulee');
   if (r.phase === 'clues' && (find(room, speaker(r))?.gone ?? true)) return advance(room, '');
   if (r.phase === 'vote') { const v = voters(room); if (v.length && v.every((id) => r.votes[id])) tally(room); }
+  if (dessin && r.phase === 'guess') return devinettes(room);
   if (r.phase === 'guess' && (find(room, r.accused)?.gone ?? true)) { r.guess = ''; finish(room, 'table'); }
 }
 
@@ -226,7 +249,8 @@ function view(room, p) {
     else v.card = { impostor: true, theme: r.hint ? r.theme : null };
   }
   if (r.phase === 'guess' || r.over) { v.accused = r.accused ?? null; v.votes = r.votes; }
-  if (r.over) Object.assign(v, { winner: r.winner, word: r.word, near: r.mode === 'proche' ? r.near : null, impostors: r.impostors, gain: r.gain, guess: r.guess ?? null, won: r.won && r.won.includes(p.id) });
+  if (dessin && r.phase === 'guess') { v.suspects = r.impostors; v.attendus = r.impostors.filter((id) => r.devine[id] === undefined); v.demasque = r.avant === 'table'; }
+  if (r.over) Object.assign(v, { winner: r.winner, word: r.word, near: r.mode === 'proche' ? r.near : null, impostors: r.impostors, gain: r.gain, guess: r.guess ?? null, devine: r.devine ?? null, voleurs: r.voleurs ?? null, won: r.won && r.won.includes(p.id) });
   return v;
 }
 

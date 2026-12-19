@@ -72,7 +72,7 @@ const Sons = (() => {
   function aToi(S) {
     const r = S?.round; if (!r || r.over || !r.inRound) return null;
     switch (S.game) {
-      case 'imposteur': case 'dessin': return r.phase === 'clues' && r.speaker === S.me ? 't' + r.turn : r.phase === 'guess' && r.accused === S.me ? 'g' : null;
+      case 'imposteur': case 'dessin': return r.phase === 'clues' && r.speaker === S.me ? 't' + r.turn : r.phase === 'guess' && (r.attendus ? r.attendus.includes(S.me) : r.accused === S.me) ? 'g' : null;
       case 'mots': return r.side === r.mySide && (r.phase === 'indice') === r.isGuide ? 'm' + r.side + r.phase + (r.phase === 'indice' ? r.turn : r.log.length) : null;
       case 'traitre': return r.phase === 'equipe' && r.chef === S.me ? 'c' + r.mission + '.' + r.refus : r.phase === 'mission' && r.equipe.includes(S.me) && !r.prets.includes(S.me) ? 'a' + r.mission : null;
     }
